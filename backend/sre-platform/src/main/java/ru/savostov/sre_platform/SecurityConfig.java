@@ -47,13 +47,18 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
-                                          DaoAuthenticationProvider authenticationProvider) throws Exception {
+                                          DaoAuthenticationProvider authenticationProvider,
+                                          ru.savostov.sre_platform.recovery.RecoverySettings recoverySettings) throws Exception {
         http
+                .addFilterBefore(new ru.savostov.sre_platform.recovery.RecoveryWebhookFilter(recoverySettings),
+                        org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+                .csrf(csrf -> csrf.ignoringRequestMatchers(ru.savostov.sre_platform.recovery.RecoveryWebhookFilter.PATH))
                 .authenticationProvider(authenticationProvider)
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, ru.savostov.sre_platform.recovery.RecoveryWebhookFilter.PATH).permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )

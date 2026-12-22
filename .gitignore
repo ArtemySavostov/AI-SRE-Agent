@@ -21,3 +21,11 @@ backend/sre-platform/src/test/java/ru/savostov/*
 !backend/sre-platform/src/test/java/ru/savostov/sre_platform/
 backend/sre-platform/src/test/java/ru/savostov/sre_platform/*
 !backend/sre-platform/src/test/java/ru/savostov/sre_platform/agentSession/
+
+# Generated monitoring config contains webhook credentials
+ops/petclinic-recovery/.local/
+
+# Tests for the restricted Docker recovery command adapter.
+!backend/sre-platform/src/test/java/ru/savostov/sre_platform/discovery/
+backend/sre-platform/src/test/java/ru/savostov/sre_platform/discovery/*
+!backend/sre-platform/src/test/java/ru/savostov/sre_platform/discovery/RecoveryDockerOperationsTests.java

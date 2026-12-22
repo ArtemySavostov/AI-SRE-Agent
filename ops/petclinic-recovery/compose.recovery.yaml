@@ -1,0 +1,27 @@
+# Use after demo/spring-petclinic/docker-compose.yml (paths are relative to that file).
+services:
+  app:
+    restart: "no"
+  prometheus:
+    volumes:
+      - ${RECOVERY_CONFIG_DIR:-../../ops/petclinic-recovery/.local}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${RECOVERY_CONFIG_DIR:-../../ops/petclinic-recovery/.local}/rules.yml:/etc/prometheus/recovery-rules.yml:ro
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes:
+      - ${RECOVERY_CONFIG_DIR:-../../ops/petclinic-recovery/.local}/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${RECOVERY_CONFIG_DIR:-../../ops/petclinic-recovery/.local}/webhook-token:/etc/alertmanager/webhook-token:ro
+      - recovery-alertmanager:/alertmanager
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9093:9093"
+  blackbox:
+    image: prom/blackbox-exporter:v0.26.0
+    restart: unless-stopped
+    volumes:
+      - ${RECOVERY_CONFIG_DIR:-../../ops/petclinic-recovery/.local}/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+volumes:
+  recovery-alertmanager:

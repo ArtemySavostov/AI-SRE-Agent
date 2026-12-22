@@ -150,7 +150,8 @@ export default function AgentSessionsPage({
           <div className="profile-breadcrumb">{project?.name ?? 'Проект'} / Сессии агента</div>
           <h1>Сессии агента</h1>
           <p className="agent-warning">
-            Тестовая задача: план диагностики. Исполнитель и ход запуска показаны в истории событий. Логи и метрики не передаются; действия на сервере не выполняются.
+            Сессии по алертам появляются автоматически. В истории видны диагностика, действия и
+            проверка восстановления. Ручной запуск создаёт тестовый план диагностики.
           </p>
           <p className="infra-muted">
             Время показано как на backend; часовой пояс в API не указан.
@@ -360,7 +361,6 @@ function ServiceSessions({
           Обновить историю и сессию
         </button>
       </div>
-      {state.loading && <p role="status">Обновляем данные…</p>}
       {state.notice && (
         <p
           className="message"
@@ -384,13 +384,16 @@ function ServiceSessions({
           </button>
         </p>
       )}
-      <div className="agent-columns">
+      <div
+        className="agent-columns"
+        aria-busy={state.loading}
+      >
         <section
           className="agent-card"
           aria-labelledby="history-title"
         >
           <h2 id="history-title">История · {service.name}</h2>
-          {!state.history.length && !state.loading && (
+          {!state.history.length && (
             <p>
               {state.error
                 ? 'История пока недоступна.'

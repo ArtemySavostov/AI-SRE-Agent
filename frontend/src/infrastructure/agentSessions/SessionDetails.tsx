@@ -27,6 +27,22 @@ export default function SessionDetails({
         <dd>{session.id}</dd>
         <dt>Сервис</dt>
         <dd>{serviceName}</dd>
+        <dt>Источник</dt>
+        <dd>{session.incidentId ? 'Алерт мониторинга' : 'Ручной тест'}</dd>
+        {session.incidentId && (
+          <>
+            <dt>Инцидент</dt>
+            <dd>{session.incidentId}</dd>
+            <dt>Результат инцидента</dt>
+            <dd>
+              {session.incidentStatus === 'RESOLVED'
+                ? 'Восстановлен'
+                : session.incidentStatus === 'ESCALATED'
+                  ? 'Требуется вмешательство'
+                  : 'Расследование'}
+            </dd>
+          </>
+        )}
         <dt>Статус</dt>
         <dd>{statusNames[session.status] ?? session.status}</dd>
         <dt>Создана</dt>

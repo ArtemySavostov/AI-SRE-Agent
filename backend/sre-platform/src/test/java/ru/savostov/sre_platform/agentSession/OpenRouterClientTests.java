@@ -49,6 +49,13 @@ class OpenRouterClientTests {
         assertEquals(30, request.timeout().orElseThrow().toSeconds());
     }
 
+    @Test void acceptsToolCallsWithoutTextAndRetainsActualModel() throws Exception {
+        response(200, "{\"model\":\"actual/model\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"check_health\",\"arguments\":\"{}\"}}]}}]}");
+        var reply = client.chat(java.util.List.of(java.util.Map.of("role", "user", "content", "Diagnose")), java.util.List.of());
+        assertEquals("actual/model", reply.actualModel());
+        assertEquals("check_health", reply.message().path("tool_calls").path(0).path("function").path("name").asString());
+    }
+
     @Test void missingKeyDoesNotSendRequest() {
         var empty = new OpenRouterClient(JsonMapper.builder().build(), http, " ", "openrouter/free", 30);
         assertTrue(assertThrows(OpenRouterClient.Failure.class, empty::generate).getMessage().contains("OPENROUTER_API_KEY"));

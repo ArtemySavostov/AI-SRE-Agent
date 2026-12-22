@@ -17,6 +17,8 @@ import static ru.savostov.sre_platform.model.agentSession.AgentSessionStatus.*;
 @Component
 public class AgentSessionExecution {
     private static final Logger log = LoggerFactory.getLogger(AgentSessionExecution.class);
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ru.savostov.sre_platform.recovery.RecoveryRunner recoveryRunner;
     private final AgentSessionRunner runner;
     private final AgentSessionService service;
     private final AgentSessionRepository sessions;
@@ -31,12 +33,17 @@ public class AgentSessionExecution {
         catch (RuntimeException e) { fail(event.sessionId(), e); }
     }
     private void execute(UUID id) {
-        try { runner.run(id); }
+        try {
+            if (service.isAutomatic(id)) {
+                if (recoveryRunner == null) throw new IllegalStateException("Recovery is disabled");
+                recoveryRunner.run(id);
+            } else runner.run(id);
+        }
         catch (Exception e) { fail(id, e); }
     }
     private void fail(UUID id, Exception error) {
         log.error("Agent session {} execution failed ({})", id, error.getClass().getSimpleName());
-        service.fail(id, "Не удалось выполнить тестовый запуск агента");
+        service.fail(id, "Не удалось выполнить запуск агента");
     }
     @EventListener(ApplicationReadyEvent.class)
     public void reconcile() {

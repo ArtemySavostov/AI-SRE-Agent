@@ -193,7 +193,7 @@ test('old replies cannot populate newly selected session', async () => {
   assert.equal(h.state.session?.id, 'two')
   h.loop.dispose()
 })
-test('terminal status is followed by final events and history, then stops', async () => {
+test('terminal status fetches final events and keeps watching for alerts', async () => {
   const order: string[] = []
   const h = harness({
     history: async () => {
@@ -212,7 +212,7 @@ test('terminal status is followed by final events and history, then stops', asyn
   await h.loop.refresh()
   assert.deepEqual(order, ['history', 'get', 'events', 'history'])
   assert.equal(h.state.events[0].id, 'final')
-  assert.equal(h.timers.size, 0)
+  assert.equal(h.timers.size, 1)
   h.loop.dispose()
 })
 test('failed final events retain terminal snapshot and allow retry', async () => {
@@ -232,7 +232,7 @@ test('failed final events retain terminal snapshot and allow retry', async () =>
   await h.loop.refresh()
   assert.equal(h.state.error, '')
   assert.equal(h.state.events[0].id, 'final')
-  assert.equal(h.timers.size, 0)
+  assert.equal(h.timers.size, 1)
 })
 for (const status of [0, 401, 403, 404, 500])
   test(`error ${status} preserves data and pauses until explicit retry`, async () => {
@@ -306,7 +306,7 @@ test('409 rereads actual state without another POST', async () => {
   assert.equal(count, 1)
   assert.equal(h.state.session?.status, 'COMPLETED')
   assert.match(h.state.notice, /Состояние изменилось/)
-  assert.equal(h.timers.size, 0)
+  assert.equal(h.timers.size, 1)
 })
 test('double clicks are locked; create is retained if history reload fails', async () => {
   const pending = deferred<AgentSession>()
@@ -472,5 +472,25 @@ test('cancel is terminal and does not expose restart actions; PENDING polls exte
   await settle()
   assert.equal(h.state.session?.status, 'CANCELLED')
   assert.deepEqual(actionsFor(h.state.session!.status), [])
-  assert.equal(h.timers.size, 0)
+  assert.equal(h.timers.size, 1)
+})
+
+test('empty history keeps polling and automatically selects an incoming alert session', async () => {
+  let incoming = false
+  const h = harness(
+    {
+      history: async () => (incoming ? [session('RUNNING', 'automatic')] : []),
+      get: async (id) => session('RUNNING', id),
+    },
+    '',
+  )
+  await h.loop.refresh()
+  assert.equal(h.timers.size, 1)
+  assert.equal(h.state.selectedId, '')
+  incoming = true
+  await h.loop.refresh()
+  assert.equal(h.state.selectedId, 'automatic')
+  assert.equal(h.state.session?.status, 'RUNNING')
+  assert.deepEqual(h.selections, ['automatic'])
+  h.loop.dispose()
 })

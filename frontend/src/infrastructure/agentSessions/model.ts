@@ -4,6 +4,7 @@ export interface AgentSession {
   id: string
   serviceId: string
   incidentId: string | null
+  incidentStatus?: string | null
   status: AgentSessionStatus
   startedAt: string | null
   finishedAt: string | null
