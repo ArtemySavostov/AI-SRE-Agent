@@ -43,6 +43,17 @@ public class AgentSession {
 
     public AgentSession(ManagedService service) { this.service = service; }
 
+    public AgentSession(ManagedService service, Incident incident) {
+        this.service = service;
+        this.incident = incident;
+    }
+
+    public void claimRecoveryAttempt() {
+        if (status != AgentSessionStatus.RUNNING || incident == null || recoveryAttempts != 0)
+            throw new IllegalStateException("Восстановление уже запрошено или сессия не выполняется");
+        recoveryAttempts++;
+    }
+
     // Called by the transactional service after acquiring the database row lock.
     public void transitionTo(AgentSessionStatus next, String summary, String errorMessage) {
         if (!status.canTransitionTo(next)) throw new IllegalStateException("Недопустимый переход состояния сессии");

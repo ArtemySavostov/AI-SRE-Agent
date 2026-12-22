@@ -47,6 +47,21 @@ public class OpenRouterClient {
                 "messages", List.of(
                     Map.of("role", "system", "content", "Ты SRE-помощник. Ответь по-русски кратко, не более 8 пунктов. У тебя нет доступа к инфраструктуре. Не утверждай, что проверял сервис, читал логи или выполнял команды."),
                     Map.of("role", "user", "content", "Тест подключения агента. Кратко опиши, какие данные нужны для диагностики Spring Boot приложения в Docker: состояние, логи, метрики и конфигурация. Это общий план, а не диагностика реального сервиса.")));
+        var reply = exchange(body);
+        var content = reply.message().path("content");
+        if (!content.isString() || content.asString().isBlank())
+            throw new Failure("OpenRouter вернул пустой или неподдерживаемый ответ");
+        return content.asString().trim();
+    }
+
+    public Reply chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        if (apiKey.isBlank()) throw new Failure("Не задан OPENROUTER_API_KEY в окружении backend");
+        return exchange(Map.of("model", model, "stream", false, "max_tokens", 4096,
+                "messages", messages, "tools", tools, "tool_choice", "auto",
+                "provider", Map.of("require_parameters", true)));
+    }
+
+    private Reply exchange(Map<String, ?> body) {
         try {
             var request = HttpRequest.newBuilder(URI.create("https://openrouter.ai/api/v1/chat/completions"))
                     .timeout(timeout).header("Authorization", "Bearer " + apiKey)
@@ -59,10 +74,10 @@ public class OpenRouterClient {
             var choice = json.path("choices").path(0);
             if ("length".equals(choice.path("finish_reason").asString("")))
                 throw new Failure("Ответ OpenRouter обрезан лимитом токенов. Попробуйте другую модель");
-            var content = choice.path("message").path("content");
-            if (!content.isString() || content.asString().isBlank())
+            var message = choice.path("message");
+            if (!message.isObject() || (!message.path("content").isString() && !message.path("tool_calls").isArray()))
                 throw new Failure("OpenRouter вернул пустой или неподдерживаемый ответ");
-            return content.asString().trim();
+            return new Reply(message, json.path("model").asString(model));
         } catch (Failure e) { throw e;
         } catch (HttpTimeoutException e) {
             throw new Failure("OpenRouter не ответил за " + timeout.toSeconds() + " секунд");
@@ -76,6 +91,8 @@ public class OpenRouterClient {
             throw new Failure("Не удалось обработать ответ OpenRouter");
         }
     }
+
+    public record Reply(tools.jackson.databind.JsonNode message, String actualModel) { }
 
     private static Failure statusFailure(int status) {
         return new Failure(switch (status) {

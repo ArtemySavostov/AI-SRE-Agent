@@ -39,7 +39,6 @@ export function createSessionController(options: {
   let request: AbortController | undefined
   let cancelTimer: (() => void) | undefined
   let paused = false
-  let done = false
   function patch(next: Partial<SessionState>) {
     state = { ...state, ...next }
     if (!disposed) options.change(state)
@@ -70,7 +69,6 @@ export function createSessionController(options: {
     const version = epoch
     const current = () => !disposed && version === epoch && !controller.signal.aborted
     paused = false
-    done = false
     patch({ loading: true, error: '' })
     const previousStatus = state.session?.status
     try {
@@ -78,6 +76,13 @@ export function createSessionController(options: {
       const initialHistory = await options.api.history(options.serviceId, controller.signal)
       if (!current()) return
       patch({ history: initialHistory.filter((s) => s.serviceId === options.serviceId) })
+      if (!state.selectedId) {
+        const latest = state.history[0]
+        if (latest) {
+          patch({ selectedId: latest.id })
+          options.select(latest.id)
+        }
+      }
       if (state.selectedId) {
         const session = await options.api.get(state.selectedId, controller.signal)
         if (!current()) return
@@ -95,7 +100,6 @@ export function createSessionController(options: {
         if (!current()) return
         patch({ history: history.filter((s) => s.serviceId === options.serviceId) })
       }
-      done = !state.selectedId || (!!state.session && terminal(state.session.status))
     } catch (error) {
       if (!current()) return
       paused = true
@@ -104,7 +108,7 @@ export function createSessionController(options: {
       if (current()) {
         request = undefined
         patch({ loading: false })
-        if (!paused && !done && options.visible())
+        if (!paused && options.visible())
           cancelTimer = options.schedule(() => {
             void refresh()
           }, 2000)
@@ -113,7 +117,6 @@ export function createSessionController(options: {
   }
   function select(id: string) {
     invalidate()
-    done = false
     paused = false
     patch({ selectedId: id, session: undefined, events: [], error: '', loading: false, notice: '' })
     options.select(id)

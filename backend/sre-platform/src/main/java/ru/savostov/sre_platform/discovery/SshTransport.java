@@ -28,6 +28,20 @@ public class SshTransport {
     }
 
     Map<RemoteCommand, String> collect(DiscoveryModels.ConnectionSettings settings, List<RemoteCommand> commands) {
+        Map<String, String> scripts = new java.util.LinkedHashMap<>();
+        for (var command : commands) scripts.put(command.name(), command.script);
+        var raw = collectScripts(settings, scripts);
+        Map<RemoteCommand, String> result = new EnumMap<>(RemoteCommand.class);
+        for (var command : commands) result.put(command, raw.get(command.name()));
+        return result;
+    }
+
+    // Only package-local, validated command builders can submit recovery operations.
+    String recovery(DiscoveryModels.ConnectionSettings settings, String script) {
+        return collectScripts(settings, Map.of("recovery", script)).get("recovery");
+    }
+
+    private Map<String, String> collectScripts(DiscoveryModels.ConnectionSettings settings, Map<String, String> scripts) {
         Path key = keys.resolve(settings.credentialId());
         if (!connections.tryAcquire()) {
             throw new DiscoveryException("BUSY", "Все SSH-подключения заняты, повторите позже");
@@ -59,9 +73,9 @@ public class SshTransport {
                 stage = "AUTH";
                 ssh.authPublickey(settings.username(), ssh.loadKeys(key.toString()));
                 stage = "COMMAND";
-                Map<RemoteCommand, String> result = new EnumMap<>(RemoteCommand.class);
-                for (RemoteCommand command : commands) {
-                    result.put(command, execute(ssh, command, end));
+                Map<String, String> result = new java.util.LinkedHashMap<>();
+                for (var command : scripts.entrySet()) {
+                    result.put(command.getKey(), execute(ssh, command.getValue(), end));
                 }
                 return result;
             } finally {
@@ -85,8 +99,8 @@ public class SshTransport {
         }
     }
 
-    private String execute(SSHClient ssh, RemoteCommand command, long end) throws IOException {
-        try (Session session = ssh.startSession(); Session.Command process = session.exec(command.script)) {
+    private String execute(SSHClient ssh, String script, long end) throws IOException {
+        try (Session session = ssh.startSession(); Session.Command process = session.exec(script)) {
             CompletableFuture<String> stdout = new CompletableFuture<>();
             CompletableFuture<String> stderr = new CompletableFuture<>();
             Thread out = Thread.ofVirtual().start(() -> readInto(process.getInputStream(), 4 * 1024 * 1024, stdout));
@@ -99,9 +113,7 @@ public class SshTransport {
                     throw new TimeoutException();
                 }
                 if (process.getExitStatus() != 0) {
-                    throw new DiscoveryException("REMOTE_COMMAND_FAILED", command == RemoteCommand.HOST
-                            ? "Не удалось прочитать сведения Linux-хоста"
-                            : "Не удалось прочитать Docker: проверьте установку и доступ пользователя к Docker socket; лимит 1000 контейнеров");
+                    throw new DiscoveryException("REMOTE_COMMAND_FAILED", "Удалённая операция не выполнена. Проверьте Docker, контейнер и права SSH-пользователя");
                 }
                 return output;
             } catch (TimeoutException exception) {

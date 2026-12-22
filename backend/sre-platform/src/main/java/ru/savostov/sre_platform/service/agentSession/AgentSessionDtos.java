@@ -9,11 +9,12 @@ public final class AgentSessionDtos {
     private AgentSessionDtos() { }
     public record SessionResponse(UUID id, UUID serviceId, UUID incidentId, AgentSessionStatus status,
             LocalDateTime startedAt, LocalDateTime finishedAt, LocalDateTime createdAt, LocalDateTime updatedAt,
-            int recoveryAttempts, String summary, String errorMessage) {
+            int recoveryAttempts, String summary, String errorMessage, String incidentStatus) {
         public static SessionResponse from(AgentSession s) {
             return new SessionResponse(s.getId(), s.getService().getId(), s.getIncident() == null ? null : s.getIncident().getId(),
                     s.getStatus(), s.getStartedAt(), s.getFinishedAt(), s.getCreatedAt(), s.getUpdatedAt(),
-                    s.getRecoveryAttempts(), s.getSummary(), s.getErrorMessage());
+                    s.getRecoveryAttempts(), s.getSummary(), s.getErrorMessage(),
+                    s.getIncident() == null ? null : s.getIncident().getStatus().name());
         }
     }
     public record EventResponse(UUID id, AgentEventType type, String message, LocalDateTime createdAt, long sequenceNumber) {

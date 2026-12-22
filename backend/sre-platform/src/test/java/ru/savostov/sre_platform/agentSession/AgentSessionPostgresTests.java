@@ -26,7 +26,21 @@ class AgentSessionPostgresTests {
             assertThrows(SQLException.class, () -> execute(connection, "update agent_session set service_id = '00000000-0000-0000-0000-000000000099'"));
             assertThrows(SQLException.class, () -> execute(connection, "insert into agent_event (id, agent_session_id, type, message, created_at, sequence_number) values " +
                     "(gen_random_uuid(), '00000000-0000-0000-0000-000000000099', 'SESSION_CREATED', 'test', now(), 1)"));
-            assertEquals("2", scalar(connection, "select count(*) from flyway_schema_history where type = 'SQL' and success"));
+            assertEquals("3", scalar(connection, "select count(*) from flyway_schema_history where type = 'SQL' and success"));
+        });
+    }
+
+    @Test void recoveryReceiptsPersistAndEnforceUniqueDeliveryAndServiceReference() throws Exception {
+        withSchema((schema, connection) -> {
+            flyway(schema).load().migrate();
+            fixture(connection);
+            execute(connection, "insert into recovery_alert (id, service_id, started_at, received_at, resolved, container_name) values " +
+                    "('receipt', '00000000-0000-0000-0000-000000000002', now(), now(), false, 'petclinic-demo-app-1')");
+            assertThrows(SQLException.class, () -> execute(connection, "insert into recovery_alert select * from recovery_alert"));
+            execute(connection, "update recovery_alert set resolved = true where id = 'receipt'");
+            assertEquals("t", scalar(connection, "select resolved from recovery_alert where id = 'receipt'"));
+            assertThrows(SQLException.class, () -> execute(connection, "update recovery_alert set service_id = '00000000-0000-0000-0000-000000000099'"));
+            flyway(schema).load().validate();
         });
     }
 

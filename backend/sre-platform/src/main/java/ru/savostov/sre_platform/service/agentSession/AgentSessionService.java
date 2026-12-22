@@ -99,6 +99,50 @@ public class AgentSessionService {
         transition(session, FAILED, SESSION_FAILED, safeMessage, null, safeMessage);
     }
 
+    public boolean isAutomatic(UUID id) {
+        return sessions.findById(id).orElseThrow().getIncident() != null;
+    }
+
+    public boolean isRunning(UUID id) {
+        return sessions.findById(id).map(s -> s.getStatus() == RUNNING).orElse(false);
+    }
+
+    @Transactional
+    public UUID createAutomatic(ManagedService target, ru.savostov.sre_platform.model.incident.Incident incident) {
+        AgentSession session = sessions.saveAndFlush(new AgentSession(target, incident));
+        append(session, SESSION_CREATED, "Получен алерт PetclinicUnavailable. Инцидент: " + incident.getId());
+        transition(session, RUNNING, SESSION_STARTED, "Автоматическое расследование запущено", null, null);
+        publisher.publishEvent(new StartRequested(session.getId()));
+        return session.getId();
+    }
+
+    @Transactional
+    public boolean recordEvent(UUID id, AgentEventType type, String message) {
+        AgentSession session = locked(id);
+        if (session.getStatus() != RUNNING) return false;
+        append(session, type, message);
+        return true;
+    }
+
+    @Transactional
+    public boolean claimRecovery(UUID id, String containerId) {
+        AgentSession s = locked(id);
+        if (s.getStatus() != RUNNING || s.getRecoveryAttempts() != 0 || s.getIncident() == null) return false;
+        s.claimRecoveryAttempt();
+        s.getIncident().setStatus(ru.savostov.sre_platform.model.incident.Incident.IncidentStatus.EXECUTING_ACTION);
+        append(s, DIAGNOSTIC_STARTED, "Политика разрешила одну попытку docker start. Контейнер: " + containerId);
+        return true;
+    }
+
+    @Transactional
+    public void finishRecovery(UUID id, boolean healthy, String report) {
+        AgentSession s = locked(id);
+        if (s.getStatus() != RUNNING) return;
+        transition(s, healthy ? COMPLETED : FAILED, healthy ? SESSION_COMPLETED : SESSION_FAILED,
+                healthy ? "Доступность подтверждена healthcheck" : "Требуется вмешательство",
+                report, healthy ? null : "Автоматическое восстановление не подтверждено");
+    }
+
     private ManagedService authorizedService(UUID id) {
         ManagedService service = services.findById(id).orElseThrow(() -> new NoSuchElementException("Сервис не найден"));
         access.require(service.getProject().getId());
@@ -115,6 +159,14 @@ public class AgentSessionService {
     }
     private void transition(AgentSession s, AgentSessionStatus status, AgentEventType event, String message, String summary, String error) {
         s.transitionTo(status, summary, error);
+        if (s.getIncident() != null && Set.of(COMPLETED, FAILED, CANCELLED).contains(status)) {
+            var incident = s.getIncident();
+            incident.setStatus(status == COMPLETED
+                    ? ru.savostov.sre_platform.model.incident.Incident.IncidentStatus.RESOLVED
+                    : ru.savostov.sre_platform.model.incident.Incident.IncidentStatus.ESCALATED);
+            incident.setRootCauseSummary(summary != null ? summary : message);
+            if (status == COMPLETED) incident.setResolvedAt(java.time.LocalDateTime.now());
+        }
         sessions.flush();
         append(s, event, message);
     }
